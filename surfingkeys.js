@@ -434,3 +434,117 @@ settings.theme = `
     }
   }
 `;
+
+// ---- KJV Bible lookup (key: ob) ----
+// Opens the omnibar with live reference suggestions; Enter opens the passage
+// on BibleGateway in KJV. Suggest data is a small static index in this repo.
+settings.omnibarSuggestion = true;
+settings.omnibarSuggestionTimeout = 120;
+
+var KJV_INDEX_URL = "https://raw.githubusercontent.com/Legend28469/surfingkeys-config/main/kjv-index.json?q=";
+
+function kjvNormalize(s) {
+  return String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function kjvKeys(book) {
+  var name = kjvNormalize(book.n).replace(/[^a-z0-9 ]/g, "");
+  var keys = [name, String(book.a || "").toLowerCase()].concat(book.k || []);
+  var compact = name.replace(/ /g, "");
+  if (compact.length >= 3) keys.push(compact.slice(0, 3));
+  if (compact.length >= 4) keys.push(compact.slice(0, 4));
+  return keys;
+}
+
+function kjvBookMatch(q, books) {
+  var best = null;
+  for (var i = 0; i < books.length; i++) {
+    var keys = kjvKeys(books[i]);
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j];
+      if (!k) continue;
+      if (q === k || q.indexOf(k + " ") === 0 || q.indexOf(k + ":") === 0) {
+        if (!best || k.length > best.key.length) best = { book: books[i], key: k };
+      }
+    }
+  }
+  return best;
+}
+
+function kjvRefsFor(book, rest, out) {
+  var chapters = book.c;
+  var m = rest.match(/^(\d{1,3})(?::(\d{1,3}))?$/);
+  if (!m) return false;
+  var ch = parseInt(m[1], 10);
+  if (!ch || ch > chapters.length) return false;
+  var verseCount = chapters[ch - 1];
+  if (m[2] !== undefined) {
+    var typed = String(parseInt(m[2], 10));
+    var v = parseInt(typed, 10);
+    if (v >= 1 && v <= verseCount) out.push(book.n + " " + ch + ":" + v);
+    for (var i = 1; i <= verseCount && out.length < 10; i++) {
+      if (i !== v && String(i).indexOf(typed) === 0) out.push(book.n + " " + ch + ":" + i);
+    }
+    if (v > 1 && out.length < 10) out.push(book.n + " " + ch + ":" + (v - 1));
+    if (v < verseCount && out.length < 10) out.push(book.n + " " + ch + ":" + (v + 1));
+  } else {
+    out.push(book.n + " " + ch);
+    out.push(book.n + " " + ch + ":1");
+    if (ch < chapters.length) out.push(book.n + " " + (ch + 1));
+  }
+  return true;
+}
+
+function kjvSuggest(response, request) {
+  var books;
+  try {
+    books = JSON.parse(response.text);
+  } catch (e) {
+    return [];
+  }
+  var q = kjvNormalize(request.query).replace(/\s*:\s*/g, ":");
+  if (!q) return [];
+
+  var out = [];
+  var match = kjvBookMatch(q, books);
+  if (match) {
+    var rest = q.slice(match.key.length).trim();
+    if (rest && kjvRefsFor(match.book, rest, out)) return out.slice(0, 10);
+    if (!rest) {
+      out.push(match.book.n + " 1");
+      return out;
+    }
+  }
+
+  var scored = [];
+  for (var i = 0; i < books.length; i++) {
+    var book = books[i];
+    var keys = kjvKeys(book);
+    var score = -1;
+    for (var j = 0; j < keys.length; j++) {
+      var key = keys[j];
+      if (!key) continue;
+      if (key.indexOf(q) === 0) score = Math.max(score, 100 - key.length);
+      else if (key.indexOf(q) > 0) score = Math.max(score, 50 - key.length);
+    }
+    if (score > -1) scored.push([score, book.n]);
+  }
+  scored.sort(function (a, b) { return b[0] - a[0]; });
+  for (var s = 0; s < scored.length && out.length < 10; s++) out.push(scored[s][1] + " 1");
+  return out;
+}
+
+api.addSearchAlias(
+  "kjv",
+  "KJV Bible",
+  "https://www.biblegateway.com/passage/?search={0}&version=KJV",
+  "s",
+  KJV_INDEX_URL,
+  kjvSuggest,
+  "o",
+  { skipMaps: true }
+);
+
+api.mapkey("ob", "KJV Bible lookup", function () {
+  api.Front.openOmnibar({ type: "SearchEngine", extra: "kjv" });
+});
