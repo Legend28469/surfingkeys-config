@@ -15,8 +15,9 @@ Raw config: https://raw.githubusercontent.com/Legend28469/surfingkeys-config/mai
 
 Press `ob` in normal mode.
 
-- Type a book, abbreviation, or reference (e.g. `joh`, `ps 23`, `1 cor 13:4`).
+- Type a book, abbreviation, or reference (e.g. `joh`, `ps 23`, `1 cor 13:4`) for reference suggestions.
+- Or type passage text (e.g. `in the beginning`, `love your enemies`) to search the KJV text; matching verses appear with a snippet.
 - Suggestions update as you type.
 - Press `Enter` to open the passage on BibleGateway in KJV.
 
-The suggestion index is `kjv-index.json` in this repo.
+Passage search uses BibleGateway's KJV quicksearch. The book/chapter/verse index is embedded in `surfingkeys.js`; `kjv-index.json` is the source data.
